@@ -1,6 +1,7 @@
 package com.leissa.slimtrack.data
 
 import android.content.res.AssetManager
+import com.leissa.slimtrack.util.foldForMatching
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
@@ -22,7 +23,7 @@ class BlsFoods(private val assets: AssetManager) {
     private var cached: List<Entry>? = null
 
     suspend fun search(query: String, limit: Int = 20): List<Food> = withContext(Dispatchers.IO) {
-        val needle = normalize(query)
+        val needle = foldForMatching(query)
         if (needle.isEmpty()) return@withContext emptyList()
         val tokens = needle.split(' ').filter(String::isNotBlank)
         if (tokens.isEmpty()) return@withContext emptyList()
@@ -57,7 +58,7 @@ class BlsFoods(private val assets: AssetManager) {
                     fatGrams = parts[3].toDoubleOrNull() ?: 0.0,
                     isCustom = true,
                 )
-                Entry(food, normalize(name))
+                Entry(food, foldForMatching(name))
             }.toList()
         }
 
@@ -65,36 +66,13 @@ class BlsFoods(private val assets: AssetManager) {
     private fun rank(name: String, needle: String, firstToken: String): Int {
         val kind = when {
             name == needle -> 0
-            name.startsWith(needle) -> 1
-            name.split(' ').any { it.startsWith(firstToken) } -> 2
-            else -> 3
+            // "Pizza Margherita" before "Pizzateig" when searching for "pizza".
+            name.startsWith("$needle ") -> 1
+            name.startsWith(needle) -> 2
+            name.split(' ').any { it.startsWith(firstToken) } -> 3
+            else -> 4
         }
         return kind * 1_000 + name.length.coerceAtMost(999)
-    }
-
-    /**
-     * Folds case and umlauts so "Brotchen", "Brötchen" and "Broetchen" all match.
-     * Both the asset names and the query go through this, so it only needs to be
-     * consistent rather than linguistically perfect.
-     */
-    private fun normalize(text: String): String {
-        val folded = buildString(text.length) {
-            for (character in text.lowercase()) {
-                when (character) {
-                    'ä' -> append('a')
-                    'ö' -> append('o')
-                    'ü' -> append('u')
-                    'ß' -> append("ss")
-                    else -> append(character)
-                }
-            }
-        }
-        return folded
-            .replace("ae", "a")
-            .replace("oe", "o")
-            .replace("ue", "u")
-            .trim()
-            .replace(Regex("\\s+"), " ")
     }
 
     private companion object {

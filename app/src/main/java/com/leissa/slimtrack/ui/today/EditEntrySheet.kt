@@ -61,6 +61,7 @@ fun EditEntrySheet(
                 servingLabel = entry.food.servingLabel,
                 quantity = quantity,
                 onQuantityChange = { quantity = it },
+                foodName = entry.food.name,
             )
 
             Spacer(Modifier.height(12.dp))

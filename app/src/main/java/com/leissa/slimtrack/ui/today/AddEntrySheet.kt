@@ -289,6 +289,8 @@ fun AddEntrySheet(
                     quantity = quantity,
                     onQuantityChange = { quantity = it },
                     onBack = {
+                        // A portion chosen for this food must not carry over to the next one.
+                        quantity = 1.0
                         pendingProduct = null
                         databaseError = null
                         scanError = null
@@ -303,7 +305,10 @@ fun AddEntrySheet(
                     onMealChange = { mealName = it.name },
                     quantity = quantity,
                     onQuantityChange = { quantity = it },
-                    onBack = { selectedFoodId = null },
+                    onBack = {
+                        quantity = 1.0
+                        selectedFoodId = null
+                    },
                     onAdd = { onAdd(selectedFood.id, meal, quantity) },
                 )
 
@@ -654,6 +659,7 @@ private fun SelectedFoodEditor(
             servingLabel = food.servingLabel,
             quantity = quantity,
             onQuantityChange = onQuantityChange,
+            foodName = food.name,
         )
         Spacer(Modifier.height(12.dp))
         Text(
