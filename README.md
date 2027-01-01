@@ -169,6 +169,10 @@ Attribution shown in the app's Profile screen:
 English names are mapped to the table's German vocabulary in `FoodSynonyms.kt`, one line per
 food; a unit test checks that every entry still leads to a food in the table.
 
+## Disclaimer
+
+This plugin was mostly created with the help of AI.
+
 ## License
 
 SlimTrack is released under the MIT License; see [LICENSE](LICENSE). The bundled
