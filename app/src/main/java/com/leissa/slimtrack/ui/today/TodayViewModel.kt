@@ -18,6 +18,7 @@ import com.leissa.slimtrack.data.FoodSource
 import com.leissa.slimtrack.data.Goals
 import com.leissa.slimtrack.data.Meal
 import com.leissa.slimtrack.data.Profile
+import com.leissa.slimtrack.util.dayLabel
 import com.leissa.slimtrack.util.trackDayChanges
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -29,6 +30,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
@@ -60,6 +62,9 @@ data class TodayUiState(
 
     fun caloriesFor(meal: Meal): Double = entriesFor(meal).sumOf { it.calories }
 }
+
+/** Outcome of copying a day, shown until dismissed. */
+data class CopyResult(val message: String, val newEntryIds: List<Long>)
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class TodayViewModel(private val container: AppContainer) : ViewModel() {
@@ -225,6 +230,36 @@ class TodayViewModel(private val container: AppContainer) : ViewModel() {
                 )
             )
         }
+    }
+
+    private val _copyResult = MutableStateFlow<CopyResult?>(null)
+    val copyResult: StateFlow<CopyResult?> = _copyResult
+
+    /** Adds all meals of [source] to the selected day; what is logged there already stays. */
+    fun copyMealsFrom(source: LocalDate) {
+        val target = selectedDate.value.toEpochDay()
+        viewModelScope.launch {
+            val entries = container.diaryDao.forDay(source.toEpochDay())
+            val ids = container.diaryDao.insertAll(entries.map { it.entry.copiedTo(target) })
+            val day = source.dayLabel()
+            _copyResult.value = CopyResult(
+                message = when (ids.size) {
+                    0 -> "No meals logged: $day"
+                    1 -> "Copied 1 food: $day"
+                    else -> "Copied ${ids.size} foods: $day"
+                },
+                newEntryIds = ids,
+            )
+        }
+    }
+
+    fun undoCopy(result: CopyResult) {
+        viewModelScope.launch { container.diaryDao.deleteByIds(result.newEntryIds) }
+    }
+
+    /** Clears [result] unless a newer one has replaced it meanwhile. */
+    fun copyResultShown(result: CopyResult) {
+        _copyResult.update { if (it === result) null else it }
     }
 
     fun updateEntryQuantity(entryId: Long, quantity: Double) {

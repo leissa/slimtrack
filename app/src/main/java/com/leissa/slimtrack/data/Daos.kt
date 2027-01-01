@@ -34,8 +34,24 @@ interface DiaryDao {
     @Query("SELECT * FROM entries WHERE dateEpochDay = :epochDay ORDER BY id")
     fun observeForDay(epochDay: Long): Flow<List<EntryWithFood>>
 
+    @Transaction
+    @Query("SELECT * FROM entries WHERE dateEpochDay = :epochDay ORDER BY id")
+    suspend fun forDay(epochDay: Long): List<EntryWithFood>
+
+    /** The whole diary, oldest day first. */
+    @Transaction
+    @Query("SELECT * FROM entries ORDER BY dateEpochDay, id")
+    suspend fun all(): List<EntryWithFood>
+
     @Insert
     suspend fun insert(entry: DiaryEntry)
+
+    /** Inserts all entries or none and returns their new ids. */
+    @Insert
+    suspend fun insertAll(entries: List<DiaryEntry>): List<Long>
+
+    @Query("DELETE FROM entries WHERE id IN (:ids)")
+    suspend fun deleteByIds(ids: List<Long>)
 
     @Query("UPDATE entries SET quantity = :quantity WHERE id = :id")
     suspend fun updateQuantity(id: Long, quantity: Double)
@@ -89,6 +105,9 @@ interface WeightDao {
     @Query("SELECT * FROM weight_entries ORDER BY epochDay")
     fun observeAll(): Flow<List<WeightEntry>>
 
+    @Query("SELECT * FROM weight_entries ORDER BY epochDay")
+    suspend fun all(): List<WeightEntry>
+
     @Query("SELECT * FROM weight_entries ORDER BY epochDay DESC LIMIT 1")
     fun observeLatest(): Flow<WeightEntry?>
 
@@ -106,6 +125,9 @@ interface WeightDao {
 interface ExerciseDao {
     @Query("SELECT * FROM exercise_entries WHERE epochDay = :epochDay ORDER BY id")
     fun observeForDay(epochDay: Long): Flow<List<ExerciseEntry>>
+
+    @Query("SELECT * FROM exercise_entries ORDER BY epochDay, id")
+    suspend fun all(): List<ExerciseEntry>
 
     @Insert
     suspend fun insert(entry: ExerciseEntry)

@@ -24,9 +24,14 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -60,11 +65,26 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier) {
     var sheetOpen by rememberSaveable { mutableStateOf(false) }
     var sheetMeal by rememberSaveable { mutableStateOf(defaultMealForNow().name) }
     var exerciseSheetOpen by rememberSaveable { mutableStateOf(false) }
+    var copyDialogOpen by rememberSaveable { mutableStateOf(false) }
     var editingEntryId by rememberSaveable { mutableLongStateOf(-1L) }
     val editingEntry = state.entries.firstOrNull { it.entry.id == editingEntryId }
 
+    val snackbar = remember { SnackbarHostState() }
+    val copyResult by viewModel.copyResult.collectAsStateWithLifecycle()
+    LaunchedEffect(copyResult) {
+        val result = copyResult ?: return@LaunchedEffect
+        val action = snackbar.showSnackbar(
+            message = result.message,
+            actionLabel = if (result.newEntryIds.isEmpty()) null else "Undo",
+            duration = SnackbarDuration.Long,
+        )
+        if (action == SnackbarResult.ActionPerformed) viewModel.undoCopy(result)
+        viewModel.copyResultShown(result)
+    }
+
     Scaffold(
         modifier = modifier,
+        snackbarHost = { SnackbarHost(snackbar) },
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         floatingActionButton = {
             ExtendedFloatingActionButton(
@@ -88,7 +108,9 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier) {
         ) {
             item { DateHeader(state, viewModel::previousDay, viewModel::nextDay, viewModel::goToToday) }
             item { CalorieCard(state) }
-            item { Spacer(Modifier.height(8.dp)) }
+            item {
+                TextButton(onClick = { copyDialogOpen = true }) { Text("Copy meals from another day") }
+            }
 
             Meal.entries.forEach { meal ->
                 item(key = "meal-${meal.name}") {
@@ -169,6 +191,18 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier) {
             onSearchFoods = viewModel::searchFoods,
             onResolveSearchResult = viewModel::resolveSearchResult,
             onLookupBarcode = viewModel::lookupBarcode,
+        )
+    }
+
+    if (copyDialogOpen) {
+        CopyDayDialog(
+            target = state.date,
+            today = state.today,
+            onDismiss = { copyDialogOpen = false },
+            onCopy = { source ->
+                viewModel.copyMealsFrom(source)
+                copyDialogOpen = false
+            },
         )
     }
 

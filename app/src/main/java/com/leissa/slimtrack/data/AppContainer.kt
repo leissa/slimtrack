@@ -28,6 +28,7 @@ class AppContainer(context: Context) {
     val fddb = FddbClient()
     val blsFoods = BlsFoods(context.applicationContext.assets)
     val preferences = Preferences(context)
+    val csvExporter = CsvExporter(context, diaryDao, weightDao, exerciseDao)
 
     init {
         scope.launch {

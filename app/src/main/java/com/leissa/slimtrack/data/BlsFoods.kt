@@ -17,54 +17,82 @@ import kotlin.math.roundToInt
  */
 class BlsFoods(private val assets: AssetManager) {
 
-    private class Entry(val food: Food, val searchName: String)
-
     @Volatile
-    private var cached: List<Entry>? = null
+    private var cached: FoodIndex? = null
 
+    /** Finds foods by their German name, or by an English one that [translateQuery] knows. */
     suspend fun search(query: String, limit: Int = 20): List<Food> = withContext(Dispatchers.IO) {
-        val needle = foldForMatching(query)
-        if (needle.isEmpty()) return@withContext emptyList()
-        val tokens = needle.split(' ').filter(String::isNotBlank)
-        if (tokens.isEmpty()) return@withContext emptyList()
-
-        entries().asSequence()
-            .filter { entry -> tokens.all(entry.searchName::contains) }
-            .sortedBy { rank(it.searchName, needle, tokens.first()) }
-            .take(limit)
-            .map { it.food }
-            .toList()
+        index().search(query, limit)
     }
 
-    private fun entries(): List<Entry> = cached ?: synchronized(this) {
+    private fun index(): FoodIndex = cached ?: synchronized(this) {
         cached ?: load().also { cached = it }
     }
 
-    private fun load(): List<Entry> =
+    private fun load(): FoodIndex =
         assets.open(FILE).bufferedReader().useLines { lines ->
-            lines.mapNotNull { line ->
-                val parts = line.split('\t')
-                if (parts.size != 5) return@mapNotNull null
-                val name = parts[0].trim()
-                val calories = parts[1].toDoubleOrNull()?.roundToInt() ?: return@mapNotNull null
-                if (name.isEmpty() || calories < 0) return@mapNotNull null
-
-                val food = Food(
-                    name = name,
-                    servingLabel = "100 g",
-                    calories = calories,
-                    proteinGrams = parts[2].toDoubleOrNull() ?: 0.0,
-                    carbsGrams = parts[4].toDoubleOrNull() ?: 0.0,
-                    fatGrams = parts[3].toDoubleOrNull() ?: 0.0,
-                    isCustom = true,
-                )
-                Entry(food, foldForMatching(name))
-            }.toList()
+            FoodIndex(lines.mapNotNull(::parseBlsLine).toList())
         }
+
+    private companion object {
+        const val FILE = "bls_foods.tsv"
+    }
+}
+
+/** Reads one "name, kcal, protein, fat, carbs" line of the bundled table. */
+internal fun parseBlsLine(line: String): Food? {
+    val parts = line.split('\t')
+    if (parts.size != 5) return null
+    val name = parts[0].trim()
+    val calories = parts[1].toDoubleOrNull()?.roundToInt() ?: return null
+    if (name.isEmpty() || calories < 0) return null
+
+    return Food(
+        name = name,
+        servingLabel = "100 g",
+        calories = calories,
+        proteinGrams = parts[2].toDoubleOrNull() ?: 0.0,
+        carbsGrams = parts[4].toDoubleOrNull() ?: 0.0,
+        fatGrams = parts[3].toDoubleOrNull() ?: 0.0,
+        isCustom = true,
+    )
+}
+
+/** In-memory search over foods with German names. */
+internal class FoodIndex(foods: List<Food>) {
+
+    private class Entry(val food: Food, val searchName: String, val words: String)
+
+    private val entries = foods.map { food ->
+        val searchName = foldForMatching(food.name)
+        Entry(food, searchName, searchableWords(searchName))
+    }
+
+    fun search(query: String, limit: Int): List<Food> {
+        val needle = foldForMatching(query)
+        if (needle.isEmpty()) return emptyList()
+        val tokens = needle.split(' ')
+        val variants = translateQuery(query)
+
+        return entries
+            .mapNotNull { entry ->
+                // An English word inside a German one is a coincidence: "tea" in "Filetsteak".
+                val typedMatches = tokens.all { token ->
+                    if (variants.isEmpty()) token in entry.searchName else " $token" in entry.words
+                }
+                val typedRank = if (typedMatches) rank(entry.searchName, needle, tokens.first()) else null
+                val translatedRank = variants.filter { it.matches(entry.words) }
+                    .minOfOrNull { it.rank(entry.searchName, entry.words) }
+                listOfNotNull(typedRank, translatedRank).minOrNull()?.let { entry to it }
+            }
+            .sortedWith(compareBy({ (_, rank) -> rank }, { (entry, _) -> entry.searchName.length }))
+            .take(limit)
+            .map { (entry, _) -> entry.food }
+    }
 
     /** Terms that start a name or a word in it rank above plain substring matches. */
     private fun rank(name: String, needle: String, firstToken: String): Int {
-        val kind = when {
+        return when {
             name == needle -> 0
             // "Pizza Margherita" before "Pizzateig" when searching for "pizza".
             name.startsWith("$needle ") -> 1
@@ -72,10 +100,5 @@ class BlsFoods(private val assets: AssetManager) {
             name.split(' ').any { it.startsWith(firstToken) } -> 3
             else -> 4
         }
-        return kind * 1_000 + name.length.coerceAtMost(999)
-    }
-
-    private companion object {
-        const val FILE = "bls_foods.tsv"
     }
 }

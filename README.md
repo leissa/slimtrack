@@ -23,6 +23,7 @@ against daily goals, record weight and exercise, and see trends over time.
 Everything is stored in a local Room database. Only food search and barcode lookup go
 online, and they send nothing but the search term or the scanned barcode. Android Auto
 Backup and device-to-device transfer are disabled, so the diary never leaves the device
+unless you export it yourself
 (see `backup_rules.xml` / `data_extraction_rules.xml`).
 
 ## Features
@@ -32,15 +33,18 @@ Backup and device-to-device transfer are disabled, so the diary never leaves the
   amount (e.g. 5 ml of oil) rather than fractions of a large serving
 - Typical small, medium and large portions (e.g. 250, 350 or 450 g for a pizza), so you
   can log a meal without weighing it
+- Copy all meals of another day into the one shown, with undo
 - Weight entries with BMI, target weight/BMI and a chart showing every point plus 3-day and
   7-day averages, in metric or imperial units
 - Diet tiers (fast / medium / slow) and a goal recommendation based on BMR and activity
 - Food search across three sources:
-  - **BLS 4.0** — 7,140 German foods, bundled offline
+  - **BLS 4.0** — 7,140 German foods, bundled offline and also found by common English
+    names ("yogurt" → "Joghurt")
   - **FDDB** — German branded and user-entered products
   - **Open Food Facts** — international branded products, tried first for barcodes
   - Barcode lookup falls back to FDDB when Open Food Facts has no product
 - Barcode scanning with CameraX and ML Kit
+- CSV export of the diary, weights and exercise to a file of your choice
 
 ## Install
 
@@ -162,13 +166,10 @@ Attribution shown in the app's Profile screen:
 - Open Food Facts, ODbL
 - FDDB, <https://fddb.info>
 
+English names are mapped to the table's German vocabulary in `FoodSynonyms.kt`, one line per
+food; a unit test checks that every entry still leads to a food in the table.
+
 ## License
 
 SlimTrack is released under the MIT License; see [LICENSE](LICENSE). The bundled
 Bundeslebensmittelschlüssel data keeps its own CC BY 4.0 license and attribution.
-
-## Ideas for later
-
-- Copy a whole day's meals
-- CSV export
-- Search synonyms (e.g. "yogurt" → "Joghurt" in the BLS table)

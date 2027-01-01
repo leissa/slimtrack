@@ -25,4 +25,7 @@ data class DiaryEntry(
     val foodId: Long,
     /** Number of servings. */
     val quantity: Double = 1.0,
-)
+) {
+    /** The same food, meal and amount as a new entry on another day. */
+    fun copiedTo(epochDay: Long): DiaryEntry = copy(id = 0, dateEpochDay = epochDay)
+}

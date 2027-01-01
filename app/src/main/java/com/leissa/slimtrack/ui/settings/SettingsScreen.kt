@@ -2,6 +2,9 @@
 
 package com.leissa.slimtrack.ui.settings
 
+import android.content.ActivityNotFoundException
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -34,6 +37,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.leissa.slimtrack.data.ActivityLevel
+import com.leissa.slimtrack.data.CsvTable
 import com.leissa.slimtrack.data.DietTier
 import com.leissa.slimtrack.data.Energy
 import com.leissa.slimtrack.data.Goals
@@ -49,6 +53,7 @@ import com.leissa.slimtrack.util.kcalText
 import com.leissa.slimtrack.util.parseWeightToKg
 import com.leissa.slimtrack.util.toDecimalOrNull
 import com.leissa.slimtrack.util.weightUnitLabel
+import java.time.LocalDate
 import kotlin.math.roundToInt
 
 @Composable
@@ -455,6 +460,9 @@ fun SettingsScreen(viewModel: SettingsViewModel, modifier: Modifier = Modifier) 
             )
         }
 
+        Spacer(Modifier.height(24.dp))
+        ExportSection(viewModel)
+
         Spacer(Modifier.height(32.dp))
         ElevatedCard(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(20.dp)) {
@@ -479,6 +487,56 @@ fun SettingsScreen(viewModel: SettingsViewModel, modifier: Modifier = Modifier) 
                 )
             }
         }
+    }
+}
+
+/** Saves tables as CSV files wherever the user points the system's file picker. */
+@Composable
+private fun ExportSection(viewModel: SettingsViewModel) {
+    val status by viewModel.exportStatus.collectAsStateWithLifecycle()
+    // Saved, because the activity may be recreated while the file picker is open.
+    var pendingName by rememberSaveable { mutableStateOf(CsvTable.DIARY.name) }
+    var pickerMissing by rememberSaveable { mutableStateOf(false) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+        if (uri != null) viewModel.export(CsvTable.valueOf(pendingName), uri)
+    }
+
+    SectionTitle("Export")
+    Text(
+        text = "Save your entries as a CSV file for a spreadsheet.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    Spacer(Modifier.height(8.dp))
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        CsvTable.entries.forEach { table ->
+            OutlinedButton(
+                onClick = {
+                    pendingName = table.name
+                    pickerMissing = try {
+                        picker.launch("slimtrack-${table.fileName}-${LocalDate.now()}.csv")
+                        false
+                    } catch (missing: ActivityNotFoundException) {
+                        true
+                    }
+                },
+            ) {
+                Text(table.label)
+            }
+        }
+    }
+    val message = if (pickerMissing) "No app on this device can save files." else status?.message
+    if (message != null) {
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = message,
+            style = MaterialTheme.typography.bodySmall,
+            color = if (pickerMissing || status?.failed == true) {
+                MaterialTheme.colorScheme.error
+            } else {
+                MaterialTheme.colorScheme.primary
+            },
+        )
     }
 }
 
